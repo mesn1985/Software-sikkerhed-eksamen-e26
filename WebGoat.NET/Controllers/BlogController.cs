@@ -1,8 +1,10 @@
-﻿using WebGoatCore.Models;
-using WebGoatCore.Data;
-using Microsoft.AspNetCore.Authorization;
+﻿using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.Extensions.Logging.Abstractions;
 using System;
+using WebGoat.NET.DomainPrimitives;
+using WebGoatCore.Data;
+using WebGoatCore.Models;
 
 namespace WebGoatCore.Controllers
 {
@@ -32,11 +34,35 @@ namespace WebGoatCore.Controllers
         [HttpPost("{entryId}")]
         public IActionResult Reply(int entryId, string contents)
         {
+            var blogEntry = _blogEntryRepository.GetBlogEntry(entryId);
+            if (blogEntry == null)
+            {
+                return NotFound();
+            }
+
+            const int maxInputLength = 500;
+            if (string.IsNullOrEmpty(contents) && contents.Length > maxInputLength)
+            {
+                ModelState.AddModelError(string.Empty, "Kommentaren er for lang.");
+                return View(blogEntry);
+            }
+
+            BlogComment comment;
+            try
+            {
+                comment = new BlogComment(contents);
+            }
+            catch (ArgumentException)
+            {
+                ModelState.AddModelError(string.Empty, $"Kommentaren kunne ikke gemmes. Den må højst være {BlogComment.MaxInputLength} tegn og må ikke indeholde tegn, som ikke er tilladt.");
+                return View(blogEntry);
+            }
+
             var userName = User?.Identity?.Name ?? "Anonymous";
             var response = new BlogResponse()
             {
                 Author = userName,
-                Contents = contents,
+                Contents = comment.Value,
                 BlogEntryId = entryId,
                 ResponseDate = DateTime.Now
             };
@@ -44,6 +70,22 @@ namespace WebGoatCore.Controllers
 
             return RedirectToAction("Index");
         }
+
+        //[HttpPost("{entryId}")]
+        //public IActionResult Reply(int entryId, string contents)
+        //{
+        //    var userName = User?.Identity?.Name ?? "Anonymous";
+        //    var response = new BlogResponse()
+        //    {
+        //        Author = userName,
+        //        Contents = contents,
+        //        BlogEntryId = entryId,
+        //        ResponseDate = DateTime.Now
+        //    };
+        //    _blogResponseRepository.CreateBlogResponse(response);
+
+        //    return RedirectToAction("Index");
+        //}
 
         [HttpGet]
         [Authorize(Roles = "Admin")]
